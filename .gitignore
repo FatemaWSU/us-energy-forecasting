@@ -1,0 +1,44 @@
+# R
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj.user
+renv/library/
+renv/.cache/
+.Rprofile
+
+# Quarto / knitr cache
+*_cache/
+*_files/
+.quarto/
+_site/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Output files (keep PDF, ignore intermediate LaTeX artifacts)
+*.log
+*.aux
+*.out
+*.synctex.gz
+*.toc
+*.fls
+*.fdb_latexmk
+*.tex.bak
+
+# Temporary files
+*.tmp
+*.bak
+*~
+
+# Large data (raw data committed; processed ignored if large)
+# data/processed/
+
+# renv lockfile should be committed; library should not
+renv/library/
+renv/staging/
+
+# Environment
+.env

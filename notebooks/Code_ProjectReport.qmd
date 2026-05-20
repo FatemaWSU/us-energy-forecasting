@@ -1,0 +1,673 @@
+---
+title: "Model"
+format: html
+editor: visual
+---
+
+## Setup: Required Packages and Data Import
+
+
+```{r}
+library(fpp3)
+library(readxl)
+```
+
+```{r}
+# Read the Excel file
+energy_data <- read_excel("Energy.xlsx")  # Skip first row (header repeat)
+head(energy_data)
+```
+
+
+## Data Preparation and Preprocessing
+
+```{r}
+names(energy_data)
+```
+
+```{r}
+names(energy_data) <- gsub(" ", "_", names(energy_data))
+head(energy_data)
+```
+
+```{r}
+str(energy_data)
+```
+
+```{r}
+energy_ts <- energy_data %>%
+  mutate(Month = yearmonth(Month)) %>%
+  as_tsibble(index = Month)
+```
+
+
+```{r}
+str(energy_ts)
+```
+
+## Exploratory Data Analysis
+
+```{r}
+energy_ts %>%
+  as_tibble() %>% 
+  mutate(decade = floor(lubridate::year(Month) / 10) * 10) %>%
+  group_by(decade) %>%
+  summarise(
+    mean = mean(Total_Primary_Energy_Consumption, na.rm = TRUE),
+    sd   = sd(Total_Primary_Energy_Consumption, na.rm = TRUE),
+    min  = min(Total_Primary_Energy_Consumption, na.rm = TRUE),
+    max  = max(Total_Primary_Energy_Consumption, na.rm = TRUE)
+  )
+```
+
+
+```{r}
+energy_ts <- energy_ts %>%
+  mutate(
+    covid = if_else(
+      Month >= yearmonth("2020 Mar") & Month <= yearmonth("2020 Dec"),
+      1, 0
+    )
+  )
+#Create a clear training period (January 1973–December 2023) and testing/validation period (January 2024–September 2025).
+
+train_ts <- energy_ts %>% filter(Month <= yearmonth("2023 Dec"))
+test_ts  <- energy_ts %>% filter(Month >= yearmonth("2024 Jan"))
+```
+
+
+
+```{r}
+train_ts
+
+```
+
+```{r}
+# See the actual first and last observations
+head(train_ts, 1)  # First row with start time
+tail(train_ts, 1)  # Last row with end time
+```
+
+
+```{r}
+nrow(energy_ts) 
+```
+
+```{r}
+#Reserve the last 21 months strictly for out-of-sample forecast evaluation.
+nrow(test_ts)   # Should be 21
+```
+```{r}
+nrow(train_ts) 
+```
+
+```{r}
+sum(train_ts$covid)   # Should be 10
+```
+
+```{r}
+head(train_ts)
+```
+
+
+```{r}
+p <-train_ts %>%
+  autoplot(Total_Primary_Energy_Consumption)
+  #ggtitle("Total Primary Energy Consumption (Train)")
+
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/train_energy_consumption.jpg",
+  plot = p,
+  dpi = 300,
+  width = 8,
+  height = 5,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+
+
+The training time series of total primary energy consumption in Figure 1, covering the period from January 1973 to December 2023, exhibits several important structural features, including trend, seasonality, and cyclical behavior. Over the long run, the series displays a clear upward trend from the 1970s through the late 1990s, followed by a period of stabilization and mild decline after the late 2000s, indicating a change in growth dynamics. Superimposed on this long-term movement is a strong and regular seasonal pattern, reflected in recurring monthly peaks and troughs, likely driven by weather-related demand and industrial activity. In addition, the series shows medium- to long-term cyclical fluctuations that do not follow a fixed frequency and are consistent with broader economic expansions and contractions. Notably, a sharp decline around 2020 suggests the presence of a structural shock associated with the COVID-19 pandemic. Therefore, the coexistence of nonlinear trend dynamics, stable seasonality, and irregular cycles implies that traditional forecasting models must be capable of capturing multiple time-series components to produce reliable predictions.
+
+```{r}
+# Create seasonal plot object
+p_season <- train_ts %>%
+  gg_season(Total_Primary_Energy_Consumption)
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/train_season_plot.jpg",
+  plot = p_season,
+  dpi = 300,
+  width = 8,
+  height = 5,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+A seasonal plot in Figure 2 allows the underlying seasonal pattern in total primary energy consumption to be seen more clearly and is especially useful for identifying years in which the pattern changes. The figure shows that energy consumption is consistently highest in January and December, reflecting increased heating demand during the winter months. Consumption then declines steadily through the spring, reaching a low point around May and June, before rising again during July and August, likely due to higher cooling demand in summer. After a brief decline in early fall, consumption increases toward the end of the year. Figure 2 also indicates that this seasonal pattern is stable across years, with most annual curves following a similar shape. However, there are some noticeable deviations from the typical pattern. In particular, several years exhibit unusually low values around 2020, which are likely associated with reduced economic activity during the COVID-19 pandemic. In addition, minor irregularities in certain months suggest temporary disruptions or reporting effects. Overall, the seasonal plot confirms the presence of strong and persistent annual seasonality in energy consumption.
+
+```{r}
+# Create subseries plot object
+p_subseries <- train_ts %>%
+  gg_subseries(Total_Primary_Energy_Consumption)
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/train_subseries_plot.jpg",
+  plot = p_subseries,
+  dpi = 300,
+  width = 9,
+  height = 5,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+Figure 3 presents a seasonal subseries plot that emphasizes the monthly patterns in total primary energy consumption by grouping observations for each month into separate mini time series. The blue horizontal lines represent the mean consumption levels for each month and highlight clear seasonal differences. Winter months, especially January and December, record the highest average consumption, while late spring and early summer, particularly May and June, show the lowest averages. July and August also exhibit relatively high means, reflecting increased cooling demand. This plot reveals a stable and persistent seasonal structure over time, with most months following similar long-term movements. Consumption generally rises until the early 2000s and then stabilizes, with noticeable declines around 2020 linked to the COVID-19 pandemic. The consistency of within-month patterns suggests that seasonal effects remain largely unchanged. Overall, the seasonal subseries plot confirms strong annual seasonality and helps identify month-specific deviations and long-term changes.
+
+```{r}
+# Create lag plot object
+p_lag <- train_ts |>
+  gg_lag(Total_Primary_Energy_Consumption,
+         lags = 1:12,
+         geom = "point") +
+  labs(
+    y = "Total Consumption"
+  )
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/train_lag_plot.jpg",
+  plot = p_lag,
+  dpi = 300,
+  width = 9,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+Figure 5 displays lag scatterplots of monthly total primary energy consumption for lags 1 to 12, with colors indicating the month of observation. The plots show a strong positive relationship at short lags (1–3), indicating high short-term persistence in energy consumption.
+
+Positive dependence remains at medium lags (4–6), reflecting continued correlation across several months. At higher lags, greater dispersion appears as observations transition across seasonal phases. The strongest relationship occurs at lag 12, where points align closely along the diagonal, confirming strong annual seasonality and high correlation between the same months in consecutive years.
+
+Overall, the lag plots reveal strong serial dependence driven by both short-term persistence and seasonal cycles, supporting the use of autoregressive models with seasonal components.
+
+```{r}
+train_ts |>
+  ACF(Total_Primary_Energy_Consumption, lag_max = 40) |>  # Show more lags
+  autoplot()
+```
+
+Figure 6 shows the autocorrelation function (ACF) of monthly total primary energy consumption. The autocorrelations are large and positive at small lags and decline slowly as the lag increases, indicating the presence of a strong long-term trend in the data. This pattern reflects the fact that observations close in time tend to have similar values.
+
+In addition, the ACF exhibits clear peaks at seasonal lags, particularly at lags 12, 24, and 36, corresponding to the annual cycle in monthly data. These recurring peaks create a scalloped pattern, which is characteristic of seasonal behavior.
+
+Overall, the combination of slowly decaying autocorrelations and pronounced seasonal peaks indicates that the series contains both trend and strong annual seasonality. This structure suggests that differencing and seasonal components are necessary for effective time series modeling.
+
+```{r}
+train_ts |>
+  PACF(Total_Primary_Energy_Consumption) |>
+  autoplot()
+```
+
+```{r}
+library(feasts)
+
+# Estimate optimal lambda
+train_ts |> 
+  features(Total_Primary_Energy_Consumption, guerrero)
+```
+
+Since 0.9866 ≈ 1, the series is already approximately additive , use type = "additive"
+
+```{r}
+# Create decomposition plot object
+p_decomp <- train_ts |>
+  model(classical_decomposition(
+    Total_Primary_Energy_Consumption,
+    type = "additive"
+  )) |>
+  components() |>
+  autoplot()
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/train_classical_decomposition.jpg",
+  plot = p_decomp,
+  dpi = 300,
+  width = 9,
+  height = 7,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+Figure 7 presents the classical additive decomposition of monthly total primary energy consumption into trend, seasonal, and random components. The trend component shows a gradual increase from the 1970s through the early 2000s, followed by a period of stabilization and mild decline in later years, indicating changing long-term growth dynamics.
+
+The seasonal component exhibits a strong and regular annual pattern that remains stable throughout the sample period, confirming persistent seasonality in energy consumption. The amplitude of the seasonal fluctuations appears relatively constant, supporting the use of an additive decomposition.
+
+The random component fluctuates around zero with no clear systematic pattern, suggesting that most of the variation in the series is well explained by the trend and seasonal components. However, larger residuals around 2020 indicate temporary shocks associated with the COVID-19 pandemic.
+
+Overall, the decomposition confirms that total primary energy consumption is driven primarily by long-term trend movements and strong annual seasonality, with relatively small irregular disturbances.
+
+```{r}
+library(urca)
+
+train_ts %>%
+  features(Total_Primary_Energy_Consumption, unitroot_ndiffs)
+
+train_ts %>%
+  features(Total_Primary_Energy_Consumption, unitroot_nsdiffs)
+```
+
+Unit root testing indicates that the `Total_Primary_Energy_Consumption` series exhibits both trend and seasonal non-stationarity (`ndiffs = 1`, `nsdiffs = 1`). Consequently, first-order regular and seasonal differencing are applied to achieve stationarity prior to modeling. Given the estimated Box-Cox parameter (`λ ≈ 0.99`), an additive decomposition structure is retained for the transformed series.
+
+
+
+
+
+## Model Identification
+
+The identification of the seasonal ARIMA model is guided by the time series behavior and the autocorrelation structure shown in Figures 7–9.
+
+```{r}
+# Create tsdisplay (PACF) plot object
+p_tsdisplay <- train_ts %>%
+  gg_tsdisplay(
+    Total_Primary_Energy_Consumption,
+    plot_type = "partial"
+  )
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/train_pacf_tsdisplay.jpg",
+  plot = p_tsdisplay,
+  dpi = 300,
+  width = 9,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+As shown in Figure 7, total primary energy consumption exhibits strong persistence and pronounced annual seasonality. The ACF displays slow decay with significant spikes at lags 12 and 24, while the PACF shows a dominant spike at lag 1 and a seasonal effect at lag 12. These patterns indicate non-stationarity in both the mean and seasonal components, motivating the use of first and seasonal differencing.
+
+
+```{r}
+# Create differenced tsdisplay (seasonal PACF) plot object
+p_diff_tsdisplay <- train_ts |>
+  gg_tsdisplay(
+    difference(Total_Primary_Energy_Consumption, 12),
+    plot_type = "partial",
+    lag_max = 36
+  )
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/train_seasonal_diff_pacf.jpg",
+  plot = p_diff_tsdisplay,
+  dpi = 300,
+  width = 9,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+
+After applying seasonal differencing with period 12, Figure 8 shows a substantial reduction in seasonal dependence. The ACF decays more rapidly and no longer exhibits strong seasonal peaks, while the PACF suggests low-order autoregressive dynamics. This indicates that seasonal differencing effectively removes annual cycles, leaving primarily short-run dependence.
+
+
+```{r}
+# Create second-differenced tsdisplay (PACF) plot object
+p_diff2_tsdisplay <- train_ts |>
+  gg_tsdisplay(
+    difference(Total_Primary_Energy_Consumption, 12) |> difference(),
+    plot_type = "partial",
+    lag_max = 36
+  )
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/train_second_diff_pacf.jpg",
+  plot = p_diff2_tsdisplay,
+  dpi = 300,
+  width = 9,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+
+Figure 9 presents the series after both seasonal and first differencing. The transformed series fluctuates around a stable mean with no visible trend or seasonality, suggesting that stationarity has been achieved. The ACF and PACF display only weak and isolated significant correlations, consistent with a parsimonious short-memory process. This indicates that most long-run and seasonal persistence has been removed and that remaining dynamics can be captured by low-order AR and MA terms.
+
+Taken together, these results support the specification of a SARIMA model with one regular difference and one seasonal difference, that is, $d = 1$, $D = 1$, and seasonal period $s = 12$, combined with small autoregressive and moving average orders. Model selection is therefore focused on low-order SARIMA $(p,1,q)(P,1,Q)_{12}$ candidates, with final specification determined using information criteria and residual diagnostics.
+
+
+
+## Model Selection
+
+Our aim is to identify an appropriate seasonal ARIMA model based on the ACF and PACF shown in Figures 7–9. In Figure 7, the slow decay of the ACF and the significant spikes at seasonal lags indicate non-stationarity and strong annual seasonality, suggesting the need for both first and seasonal differencing. After seasonal differencing (Figure 8), the ACF displays significant correlations at short lags, consistent with a low-order non-seasonal moving average component, while the PACF shows a dominant spike at lag 1, indicating a possible non-seasonal AR(1) term.
+
+After applying both seasonal and first differencing (Figure 9), the ACF and PACF exhibit only weak and rapidly decaying correlations, suggesting that most long-run and seasonal dependence has been removed. The remaining significant spikes at short lags support the use of low-order autoregressive and moving average terms. Based on these patterns, an initial candidate model is ARIMA(0,1,2)(0,1,1)[12], incorporating first differencing, seasonal differencing, a non-seasonal MA(2) term, and a seasonal MA(1) term. Alternatively, using the PACF to guide the non-seasonal component and the ACF to guide the seasonal component leads to the ARIMA(2,1,0)(0,1,1)[12] specification.
+
+In addition to these manually selected models, an automatic ARIMA procedure is included to allow for data-driven selection. When the differencing orders are not specified, the ARIMA() function determines the number of regular and seasonal differences using unit root tests, while the remaining parameters are selected by minimizing the AICc.
+
+Model comparison indicates that the manually specified models ARIMA(1,1,1)(0,1,1)[12], ARIMA(0,1,2)(0,1,1)[12], and ARIMA(2,1,0)(0,1,1)[12] provide reasonable fits. However, the automatically selected model, ARIMA(1,0,2)(2,1,1)[12] with drift, achieves a substantially lower AICc and is therefore preferred. This model suggests that long-run dynamics are better represented by a deterministic trend rather than stochastic differencing, and that additional seasonal autoregressive components are required to capture persistent annual dependence.
+
+Overall, the automatic ARIMA model provides the best balance between goodness-of-fit and parsimony and is adopted as the final forecasting specification.
+
+
+```{r}
+set.seed(1)
+energy_fit <- train_ts %>%
+  model(
+    # Guided candidates (small orders, with d=1 and D=1, s=12)
+    sarima111_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            pdq(1,1,1) + PDQ(0,1,1)),
+    sarima011_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            pdq(0,1,1) + PDQ(0,1,1)),
+    sarima101_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            pdq(1,1,0) + PDQ(0,1,1)),
+    sarima210_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            pdq(2,1,0) + PDQ(0,1,1)),
+    sarima012_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            pdq(0,1,2) + PDQ(0,1,1)),
+
+    auto = ARIMA(Total_Primary_Energy_Consumption, stepwise = FALSE, approx = FALSE)
+  )
+```
+
+
+
+```{r}
+energy_fit |> pivot_longer(everything(), names_to = "Model name",
+                     values_to = "Orders")
+```
+
+<ARIMA(2,1,0)(1,1,1)[12]>
+
+```{r}
+glance(energy_fit) |> arrange(AICc) |> select(.model:BIC)
+```
+
+
+
+```{r}
+# Create residual diagnostics plot object
+p_residuals <- energy_fit |>
+  select(auto) |>
+  gg_tsresiduals(lag = 36)
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/auto_model_residuals.jpg",
+  plot = p_residuals,
+  dpi = 300,
+  width = 9,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+Residual diagnostics for the selected ARIMA(1,0,2)(2,1,1)[12] model with drift indicate an adequate fit. The residuals fluctuate randomly around zero with no visible trend or seasonal pattern, suggesting that the main systematic components of the series have been successfully captured. The residual ACF shows no significant autocorrelations at either short or seasonal lags, indicating that remaining dependence has been effectively removed. In addition, the residual distribution is approximately symmetric and centered at zero, supporting the assumption of normal, white-noise errors. Overall, these results confirm the suitability of the selected model for forecasting.
+
+
+```{r}
+augment(energy_fit) |>
+  filter(.model == "auto") |>
+  features(.innov, ljung_box, lag=24, dof=7)
+```
+
+
+## ARIMAX Candidate Models with COVID-19 Intervention
+
+To assess residual autocorrelation in the fitted ARIMA(1,0,2)(2,1,1)[12] model with drift,
+we applied the Ljung-Box test with degrees of freedom (dof) = 7, accounting for the seven 
+estimated parameters: AR(1), MA(2), SAR(2), SMA(1), and the drift term. Using lag = 24 (two full seasonal cycles for monthly data), the test yielded a p-value of 0.148, 
+indicating no significant evidence of remaining autocorrelation—thus supporting the 
+adequacy of the model.
+
+
+
+```{r}
+set.seed(2)
+# Fit the same candidate set + auto (hard search), now with covid as xreg
+energy_fit_covid <- train_ts %>%
+  model(
+    sarima111_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            covid + pdq(1,1,1) + PDQ(0,1,1)),
+    sarima011_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            covid + pdq(0,1,1) + PDQ(0,1,1)),
+    sarima101_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            covid + pdq(1,1,0) + PDQ(0,1,1)),
+    sarima210_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            covid + pdq(2,1,0) + PDQ(0,1,1)),
+    sarima012_011 = ARIMA(Total_Primary_Energy_Consumption ~
+                            covid + pdq(0,1,2) + PDQ(0,1,1)),
+
+    auto_xreg = ARIMA(Total_Primary_Energy_Consumption ~
+                        covid,
+                      stepwise = FALSE, approx = FALSE)
+  )
+```
+
+
+```{r}
+energy_fit_covid  |> pivot_longer(everything(), names_to = "Model name",
+                     values_to = "Orders")
+```
+
+```{r}
+glance(energy_fit_covid) |> arrange(AICc) |> select(.model:BIC)
+```
+
+```{r}
+
+#Compare AICc against no-covid auto model
+bind_rows(
+  no_covid = energy_fit %>% select(auto) %>% glance(),
+  with_covid = energy_fit_covid %>% select(auto_xreg) %>% glance(),
+  .id = "spec"
+) %>% select(spec, sigma2, log_lik, AICc, BIC)
+```
+
+
+Model comparison including a COVID-19 intervention dummy strongly favors an ARIMA(2,0,1)(2,1,1)[12] specification with exogenous regressors. The automatic ARIMAX model achieves the lowest AICc (−362.97), substantially outperforming all manually specified alternatives. Compared with the baseline model without intervention, the inclusion of the COVID dummy leads to a marked improvement in fit, indicating the presence of a significant pandemic-related structural break. The selected model retains strong seasonal dynamics through seasonal differencing and seasonal ARMA terms, while the absence of regular differencing suggests that non-stationarity is largely explained by the temporary COVID shock rather than persistent stochastic trends. Overall, the results indicate that explicitly modeling the pandemic period improves both statistical fit and economic interpretability.
+
+
+```{r}
+# Create residual diagnostics plot object
+p_residuals_covid <- energy_fit_covid |>
+  select(auto_xreg) |>
+  gg_tsresiduals(lag = 36)
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/auto_xreg_model_residuals.jpg",
+  plot = p_residuals_covid,
+  dpi = 300,
+  width = 9,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+
+Residual diagnostics for the ARIMA(2,0,1)(2,1,1)[12] model with the COVID-19 intervention indicate an adequate fit. The innovation residuals fluctuate randomly around zero with no visible trend, seasonal pattern, or structural instability, suggesting that both the underlying seasonal dynamics and the pandemic-related shock have been successfully captured. The residual ACF shows that nearly all autocorrelations lie within the 95% confidence bounds, with no systematic persistence at short or seasonal lags, indicating that serial correlation has been effectively removed. The residual distribution appears approximately symmetric and centered at zero, supporting the assumption of white-noise errors. Overall, the diagnostics confirm that the inclusion of the COVID dummy improves model adequacy while preserving stable seasonal structure, making the specification suitable for forecasting.
+
+```{r}
+augment( energy_fit_covid) |>
+  filter(.model == "auto_xreg") |>
+  features(.innov, ljung_box, lag = 24, dof = 8)
+```
+
+
+For the selected ARIMA(2,0,1)(2,1,1)[12] model with an exogenous COVID-19 intervention, a total of eight parameters are estimated, including six ARIMA parameters (AR(2), MA(1), SAR(2), and SMA(1)) and two regression coefficients (intercept and COVID dummy). Accordingly, the degrees of freedom in the Ljung–Box test are set to eight.
+
+The Ljung–Box test applied to the model residuals yields a p-value of 0.052, indicating that the null hypothesis of no serial correlation cannot be rejected at the 5% significance level. Combined with the absence of systematic patterns in the residual autocorrelation function, this result suggests that any remaining dependence is minimal and that the innovations behave approximately as white noise. Overall, the diagnostic evidence supports the adequacy of the selected ARIMAX specification for inference and forecasting.
+
+```{r}
+report(energy_fit_covid %>% select(auto_xreg))
+```
+The estimated coefficient on the COVID-19 intervention dummy is −0.436 and is statistically significant, with a standard error of 0.096. This indicates that, during the period from March to December 2020, monthly total primary energy consumption declined by approximately 0.44 units on average, relative to its normal level. Given that the series is measured in quadrillion BTU, this corresponds to a reduction of about 0.44 quadrillion BTU per month.
+
+Aggregated over the ten-month pandemic intervention period, this implies a cumulative decline of approximately 4.4 quadrillion BTU in total energy consumption during 2020. This substantial contraction reflects the sharp reduction in economic activity, transportation, and industrial production associated with pandemic-related restrictions.
+
+The statistical significance and magnitude of the COVID coefficient indicate that the pandemic generated a large but temporary negative shock to energy demand. Once this intervention is explicitly modeled, the remaining dynamics are well captured by the ARIMA(2,0,1)(2,1,1)[12] structure, suggesting that the observed disruption was primarily driven by the pandemic rather than by permanent changes in underlying energy consumption patterns.
+
+The inclusion of a COVID-19 intervention variable has important implications for forecasting. By isolating the temporary pandemic-related shock, the model prevents this abnormal period from distorting long-run dynamics and seasonal patterns. As a result, post-2020 forecasts reflect normal economic conditions rather than pandemic-driven anomalies. The selected ARIMA(2,0,1)(2,1,1)[12] specification preserves stable seasonal cycles and short-run adjustment while avoiding artificial trends. Combined with well-behaved residuals, this indicates that the resulting forecasts and prediction intervals are reliable for medium- and long-term planning.
+
+
+```{r}
+# Future xreg for the forecast period (covid = 0 after 2020) future_xreg <- train_ts %>% new_data(n = 12) %>% mutate(covid = 0)
+p_forecast_covid <- energy_fit_covid |>
+  select(auto_xreg) |>
+  forecast(new_data = future_xreg, level = 95) |>
+  autoplot(train_ts)
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/auto_xreg_forecast.jpg",
+  plot = p_forecast_covid,
+  dpi = 300,
+  width = 9,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+
+```{r}
+fc <- energy_fit_covid %>%
+  select(auto_xreg) %>%
+  forecast(new_data = future_xreg)
+
+# 2) Extract 1-, 6-, and 12-month ahead forecasts with 95% intervals (as a table)
+fc_1_6_12_tbl <- fc %>%
+  mutate(h = row_number()) %>%
+  filter(h %in% c(1, 6, 12)) %>%
+  hilo(level = 95) %>%
+  select(Month, h, .mean, `95%`)
+
+fc_1_6_12_tbl
+```
+
+```{r}
+energy_ts %>%
+  filter(Month %in% yearmonth(c("2024 Jan", "2024 Jun", "2024 Dec"))) %>%
+  select(Month, `Total_Primary_Energy_Consumption`)
+```
+
+
+The selected ARIMAX model produces horizon-specific forecasts that are broadly consistent with observed outcomes in the validation period. For January 2024 (1-month ahead), the point forecast is 8.63 quadrillion BTU with a 95% prediction interval of [8.28, 8.97], while the realized value is 9.10—slightly above the upper bound—indicating an under-forecast at the shortest horizon. For June 2024 (6-month ahead), the forecast is 7.50 with a 95% interval of [7.06, 7.95] and the realized value (7.69) falls within the interval. Similarly, for December 2024 (12-month ahead), the forecast is 8.49 with a 95% interval of [7.99, 9.00], and the realized value (8.73) also lies within the interval. Overall, the model’s prediction intervals provide reasonable coverage at medium and longer horizons, with the primary discrepancy occurring at the 1-month horizon.
+
+
+
+```{r}
+# Number of months in test set
+h_test <- nrow(test_ts)
+
+future_xreg <- train_ts %>%
+  new_data(n = h_test) %>%
+  mutate(covid = 0)
+
+fc_covid <- energy_fit_covid %>%
+  select(auto_xreg) %>%
+  forecast(new_data = future_xreg)
+```
+
+
+```{r}
+# Forecast for test period (no COVID)
+fc_nocovid <- energy_fit %>%
+  select(auto) %>%
+  forecast(h = h_test)
+```
+
+
+```{r}
+bind_rows(
+  fc_covid   %>% accuracy(test_ts) %>% mutate(model = "With COVID"),
+  fc_nocovid %>% accuracy(test_ts) %>% mutate(model = "No COVID")
+) %>%
+  select(model, RMSE, MAE, MAPE)
+```
+
+Out-of-sample forecast accuracy is evaluated using data from January 2024 to September 2025. While the ARIMAX model with a COVID-19 intervention provides a substantially better in-sample fit, it yields slightly higher forecast errors than the baseline ARIMA model without intervention. Specifically, the no-intervention model achieves lower RMSE, MAE, and MAPE values over the validation period. This result suggests that although the COVID dummy improves the explanatory power of the model during the pandemic period, it does not enhance, and may slightly reduce, predictive performance in the post-pandemic environment. Consequently, the simpler model may be preferable for short- to medium-term forecasting, while the intervention model remains valuable for structural interpretation.
+
+
+```{r}
+# Create forecast vs test plot object
+p_fc_vs_test <- autoplot(fc_covid, train_ts) +
+  autolayer(
+    test_ts,
+    Total_Primary_Energy_Consumption,
+    colour = "red"
+  )
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/forecast_vs_test.jpg",
+  plot = p_fc_vs_test,
+  dpi = 300,
+  width = 9,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+Figure X presents the out-of-sample forecast performance of the ARIMAX model with a COVID-19 intervention over the period January 2024 to September 2025. The forecasts preserve the strong seasonal structure observed in the historical data, indicating that annual dynamics are well captured. Most realized values lie within the 95% prediction intervals, suggesting that forecast uncertainty is appropriately calibrated. However, the point forecasts tend to slightly underpredict observed consumption levels, particularly during the early post-pandemic recovery period. This systematic bias is consistent with the higher forecast errors observed for the intervention model and reflects the conservative adjustment induced by the COVID dummy. Overall, the model remains stable out of sample and provides reliable interval forecasts.
+
+
+```{r}
+# Forecast over the full test period (Jan 2024–Sep 2025) with 95% PI
+h_test <- nrow(test_ts)
+
+future_xreg <- train_ts %>% 
+  new_data(n = h_test) %>% 
+  mutate(covid = 0)
+
+fc_test <- energy_fit_covid %>% 
+  select(auto_xreg) %>% 
+  forecast(new_data = future_xreg, level = 95)
+
+# Create full figure plot object: training + fitted + forecast + PI + test actuals
+p_full_fit_fc <- autoplot(train_ts, Total_Primary_Energy_Consumption) +
+  autolayer(
+    augment(energy_fit_covid %>% select(auto_xreg)),
+    .fitted,
+    linetype = "dashed"
+  ) +
+  autolayer(fc_test, level = 95) +
+  autolayer(
+    test_ts,
+    Total_Primary_Energy_Consumption,
+    colour = "red"
+  )
+
+# Save as 300 dpi JPG in Image folder
+ggsave(
+  filename = "Image/full_fit_forecast_test_95PI.jpg",
+  plot = p_full_fit_fc,
+  dpi = 300,
+  width = 10,
+  height = 6,
+  units = "in",
+  device = "jpeg"
+)
+```
+
+Figure X displays the fitted values from the ARIMAX model over the training period (1973–2023), together with out-of-sample forecasts and 95% prediction intervals for the validation period (2024–2025). The fitted values closely follow the observed series and accurately reproduce seasonal fluctuations, indicating a good in-sample fit. The forecast fan preserves the historical seasonal pattern and exhibits stable uncertainty bands. Most realized values in the test period lie within the 95% prediction intervals, although point forecasts slightly underpredict early post-pandemic recovery. Overall, the figure demonstrates that the model captures both long-run and seasonal dynamics and provides reliable interval forecasts.
+

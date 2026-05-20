@@ -1,0 +1,402 @@
+---
+title: "Forecasting U.S. Energy Demand in the Age of AI"
+author:
+  - name: "Fatema Tuz Zohra"
+    affiliations:
+      - name: "MBA 6660: Forecasting for Business, Spring 2026"
+date: "Spring 2026"
+format:
+  pdf:
+    documentclass: article
+    fontsize: 12pt
+    mainfont: "Times New Roman"
+    geometry:
+      - margin=1in
+    linestretch: 2
+    number-sections: true
+    secnumdepth: 1
+    toc: false
+    fig-cap-location: bottom
+    tbl-cap-location: top
+    colorlinks: true
+    linkcolor: "blue"
+    citecolor: "blue"
+    urlcolor: "blue"
+    include-in-header:
+      text: |
+        \usepackage{fancyhdr}
+
+        % Fix titlesec conflict with Quarto
+        \makeatletter
+        \patchcmd{\ttlh@hang}{\parindent\z@}{\parindent\z@\leavevmode}{}{}
+        \patchcmd{\ttlh@hang}{\noindent}{}{}{}
+        \makeatother
+
+        % Section numbering as Roman numerals
+        \renewcommand{\thesection}{\Roman{section}}
+        \renewcommand{\thesubsection}{\Roman{section}.\arabic{subsection}}
+
+        % Page numbering starting from 0
+        \setcounter{page}{0}
+
+        % Title page: suppress page number visually
+        \fancypagestyle{titlepage}{
+          \fancyhf{}
+          \renewcommand{\headrulewidth}{0pt}
+        }
+
+        % Regular pages: bottom center page number
+        \fancypagestyle{plain}{
+          \fancyhf{}
+          \fancyfoot[C]{\thepage}
+          \renewcommand{\headrulewidth}{0pt}
+        }
+        \pagestyle{plain}
+
+        % Abstract: 10pt, 1.5 line spacing
+        \newenvironment{abstractformatted}{
+          \fontsize{10}{15}\selectfont
+          \setlength{\parindent}{0pt}
+        }{\par}
+
+editor: visual
+bibliography: references.bib
+citeproc: true
+citation-style: apa
+link-citations: true
+---
+
+<!-- Title page uses suppressed page number -->
+
+\thispagestyle{titlepage}
+
+\begin{center}
+{\Large \textbf{Forecasting U.S. Energy Demand in the Age of AI}}\\[1em]
+{\normalsize Fatema Tuz Zohra}\\[0.5em]
+{\normalsize MBA 6660: Forecasting for Business, Spring 2026}\\[0.5em]
+{\normalsize Advisor: Dr. Sandeep Kumar Rangaraju}\\[2em]
+\end{center}
+
+## Abstract {.unnumbered}
+
+\begin{abstractformatted}
+This study forecasts monthly U.S. total primary energy consumption using classical time-series methods applied to Energy Information Administration data spanning January 1973 to September 2025. A Seasonal ARIMA (SARIMA) model and an ARIMAX specification incorporating a COVID-19 intervention variable are estimated on a training sample through December 2023 and evaluated over a 21-month out-of-sample period (January 2024–September 2025). The COVID-19 intervention is statistically significant, capturing a cumulative reduction of approximately 4.4 quadrillion BTU over the March–December 2020 window and substantially improving in-sample fit. However, the ARIMAX model underperforms the baseline SARIMA in out-of-sample forecasting across all accuracy metrics, reflecting the overfitting risk of a training-period intervention variable in a post-pandemic environment. Both models exhibit systematic underprediction during the evaluation window, suggesting that technology-driven demand growth from AI infrastructure and large-scale data center expansion has introduced a structural shift not captured by historical patterns alone. These findings highlight the need to incorporate emerging technological demand drivers as explicit exogenous regressors in future energy forecasting frameworks.
+\end{abstractformatted}
+
+\newpage
+
+## Introduction {#sec-intro}
+
+Energy consumption forecasting plays a key role in economic planning, infrastructure investment, and climate policy design. In the United States, technological progress, economic conditions, and public policy shape energy demand. Although total primary energy consumption has remained broadly stable since the mid-2000s, recent structural changes have increased pressure on demand. The expansion of data centers, artificial intelligence systems, and cloud computing increases energy use and pushes consumption beyond patterns explained by historical seasonality alone. Therefore, reliable medium-term forecasts support grid planning, capital investment decisions, and compliance with climate targets [@patel2021energy; @saoud2022household].
+
+Forecasting energy consumption poses substantial time-series challenges. Energy demand exhibits evolving trends, strong seasonal behavior, and sensitivity to macroeconomic and structural shocks, complicating model specification and long-horizon prediction [@saoud2022household]. Therefore, policymakers require forecasting frameworks that are interpretable, parsimonious, and robust to rare but persistent disruptions, such as the COVID-19 pandemic or structural shifts in electricity demand driven by data centers [@bilgili2023gross].
+
+This project addresses these challenges by developing and evaluating two classical time-series models: a Seasonal Autoregressive Integrated Moving Average (SARIMA) model and an ARIMAX specification incorporating a COVID-19 intervention variable. This work assesses the effect of explicitly modeling structural shocks on forecast performance using monthly U.S. total primary energy consumption data from the Energy Information Administration (EIA) Data Browser [@eia_totalenergy_t0101].
+
+The empirical analysis is guided by three related questions. First, can a SARIMA framework adequately capture the trend, seasonality, and cyclical dynamics of U.S. energy consumption? Second, does incorporating the COVID-19 shock through an ARIMAX specification improve model fit and forecast accuracy relative to a baseline SARIMA model? Third, how reliable are out-of-sample forecasts over the 21-month validation period (January 2024–September 2025), a period already reflecting early growth in data-center energy demand?
+
+While machine learning and deep learning approaches are widely used to capture nonlinear dependencies in energy demand forecasting [@saoud2022household; @reddy2022stacking], classical econometric models remain essential for interpretability and policy analysis. This study contributes by evaluating how explicitly modeled structural shocks affect forecasting performance and by assessing forecast reliability during a period of emerging technology-driven energy demand.
+
+# Data {#sec-data}
+
+## Source and variable
+
+The analysis uses monthly U.S. Total Primary Energy Consumption ($y_t$), measured in quadrillion British thermal units (Quad BTU), from the U.S. EIA) Data Browser [@eia_totalenergy_t0101]. The sample spans January 1973– September 2025 (633 observations), providing a long historical series appropriate for modeling the trend, seasonality, and structural shocks discussed in @sec-intro.
+
+## Sample design and data-preprocessing {#sec-data-sample}
+
+The monthly frequency implies annual seasonality (12 months) driven by weather-related energy demand. The dataset is partitioned into a training sample (January 1973–December 2023; n = 612) and an out-of-sample test sample (January 2024–September 2025; n = 21) to evaluate forecast performance.
+
+To account for the pandemic disruption described in @sec-intro, a binary COVID-19 intervention variable is defined to equal one from March 2020 through December 2020 and zero otherwise. The intervention occurs entirely within the training period (10 observations) and enters the ARIMAX model as an exogenous regressor.
+
+## Descriptive statistics
+
+@tbl-desc reports decade-level summary statistics of monthly total primary energy consumption. Average consumption rises from 6.14 Quad BTU in the 1970s to 8.17 Quad BTU in the 2000s and stabilizes near 8 Quad BTU thereafter. Variability remains similar across earlier decades but increases slightly in the 2020s (standard deviation = 0.63), reflecting the pandemic decline and subsequent recovery. The wider minimum–maximum range in recent decades indicates greater short-run fluctuations, motivating seasonal modeling and the intervention specification.
+
+| Decade | Mean | Std. Dev. |  Min |  Max |
+|--------|-----:|----------:|-----:|-----:|
+| 1970s  | 6.14 |      0.61 | 4.81 | 7.59 |
+| 1980s  | 6.89 |      0.65 | 5.52 | 8.38 |
+| 1990s  | 7.47 |      0.63 | 6.12 | 8.84 |
+| 2000s  | 8.17 |      0.66 | 6.60 | 9.32 |
+| 2010s  | 7.94 |      0.61 | 6.49 | 9.37 |
+| 2020s  | 7.91 |      0.63 | 6.22 | 9.10 |
+
+: Descriptive Statistics by Decade: Total Primary Energy Consumption (Quad BTU per month) {#tbl-desc}
+
+## Time Series Features {#sec-data-features}
+
+@fig-energy shows the training series from January 1973 to December 2023 and reveals several structural features that guide model specification. Over the long run, consumption trends upward from the 1970s through the late 1990s, then stabilizes and declines mildly after the late 2000s, indicating a shift in underlying growth dynamics. Superimposed on this long-run movement is a strong and regular seasonal pattern driven by weather-related demand and industrial activity. Medium- to long-term cyclical fluctuations, broadly consistent with macroeconomic expansions and contractions, are also visible. A sharp contraction near 2020 indicates a structural shock associated with the COVID-19 pandemic. The coexistence of nonlinear trend dynamics, stable seasonality, and irregular cycles implies that a forecasting framework must capture multiple time-series components simultaneously.
+
+## Time Series Patterns {#sec-data-patterns}
+
+@fig-season presents a seasonal plot that isolates within-year variation by overlaying annual trajectories. Consumption is consistently highest in January and December, reflecting peak heating demand in winter, declines through spring to a trough in May and June, rises again in July and August due to cooling demand, and recovers toward year-end. The annual curves closely track one another, confirming that the seasonal pattern is stable across the sample. Noticeable departures from the typical trajectory appear around 2020, consistent with the demand disruption caused by the COVID-19 pandemic.
+
+::: {#fig-trend-season layout-ncol="2"}
+![Monthly U.S. total primary energy consumption, January 1973–December 2023.](Image/train_energy_consumption.jpg){#fig-energy}
+
+![Seasonal plot: within-year variation in monthly energy consumption.](Image/train_season_plot.jpg){#fig-season}
+:::
+
+@fig-subseries complements the seasonal plot by grouping each month's observations into separate mini time series. The horizontal reference lines denote month-specific means and underscore the hierarchy of seasonal effects: January and December record the highest average consumption, May and June the lowest, and July and August a secondary peak. Within each panel, consumption rises through the early 2000s and then stabilizes, with a visible contraction around 2020. The consistency of within-month trajectories across panels confirms that seasonal effects are persistent and that no month exhibits a systematically divergent long-run path.
+
+@fig-lag displays lag scatterplots for lags 1 through 12, with observations color-coded by calendar month. Strong positive association at short lags (1–3) reflects high short-term persistence. Positive dependence persists at medium lags (4–6), while dispersion increases at higher lags as observations transition across seasonal phases. The lag-12 panel shows the strongest alignment along the diagonal, confirming high correlation between the same month in consecutive years and corroborating the annual seasonality identified above. Together, the lag structure supports autoregressive specifications with both non-seasonal and seasonal components.
+
+::: {#fig-patterns layout-ncol="2"}
+![Seasonal subseries plot.](Image/train_subseries_plot.jpg){#fig-subseries}
+
+![Lag scatterplots at lags 1–12.](Image/train_lag_plot.jpg){#fig-lag}
+:::
+
+## Time Series Decomposition {#sec-data-decomp}
+
+@fig-decomp presents a classical additive decomposition of the training series into trend, seasonal, and irregular components. The trend component increases gradually from the 1970s through the early 2000s before stabilizing and declining mildly in later years, mirroring the long-run dynamics noted in @sec-data-features. The seasonal component exhibits a stable and regular annual pattern throughout the sample; the approximately constant amplitude of seasonal fluctuations supports the additive specification. The irregular component fluctuates around zero without systematic structure, indicating that trend and seasonality jointly account for most variation in the series. Elevated residuals near 2020 confirm the presence of a transitory shock not attributable to either regular component, providing direct motivation for the COVID-19 intervention variable introduced in @sec-data-sample.
+
+## Stationarity and Autocorrelation Structure {#sec-data-acf}
+
+@fig-acfpacf presents the autocorrelation function (ACF) and partial autocorrelation function (PACF) of the raw training series. The ACF decays slowly and displays prominent spikes at lags 12 and 24, while the PACF exhibits a dominant spike at lag 1 and a secondary spike at lag 12. Slow ACF decay indicates non-stationarity in the conditional mean, and the recurrent spikes at multiples of 12 confirm non-stationarity in the seasonal component. These patterns jointly motivate first differencing to remove the stochastic trend and seasonal differencing to eliminate the periodic non-stationarity, as implemented in the SARIMA and ARIMAX models estimated in the following section.
+
+::: {#fig-decomp-diagnostics layout-ncol="2"}
+![Classical additive decomposition.](Image/train_classical_decomposition.jpg){#fig-decomp}
+
+![ACF and PACF of U.S. total primary energy consumption).](Image/train_pacf_tsdisplay.jpg){#fig-acfpacf}
+:::
+
+# Methodology
+
+This study forecasts U.S. total primary energy consumption using Autoregressive Integrated Moving Average (ARIMA) models, their seasonal extension (SARIMA), and an ARIMAX specification that incorporates an exogenous intervention variable. The modeling framework follows the classical Box--Jenkins time-series formulation [@box2008time; @hyndman2021forecasting] based on autoregressive, differencing, and moving-average components.
+
+## ARIMA Model {#arima-model}
+
+Let $y_t$ denote total primary energy consumption at time $t$. An ARIMA$(p,d,q)$ model combines $d$ rounds of differencing with autoregressive and moving-average terms. Defining $y'_t = (1-B)^d y_t$ as the differenced series and $\varepsilon_t \sim \text{iid}(0,\sigma^2)$ as white noise, the model is
+
+$$
+y'_t = c + \phi_1 y'_{t-1} + \cdots + \phi_p y'_{t-p}
++ \varepsilon_t + \theta_1 \varepsilon_{t-1}
++ \cdots + \theta_q \varepsilon_{t-q}.
+$$ {#eq-arima}
+
+where $c$ is a constant, $\phi_i$ are autoregressive coefficients, and $\theta_j$ are moving-average coefficients.
+
+Introducing the backshift operator $B$ such that $B^k y_t = y_{t-k}$, the lag polynomials are
+
+\begin{align}
+\Phi(B) &= 1 - \phi_1 B - \phi_2 B^2 - \cdots - \phi_p B^p, \\
+\Theta(B) &= 1 + \theta_1 B + \theta_2 B^2 + \cdots + \theta_q B^q.
+\end{align}
+
+@eq-arima can be written compactly as
+
+$$
+\Phi(B)(1-B)^d y_t = c + \Theta(B)\varepsilon_t.
+$$ {#eq-arima-compact}
+
+For stationarity, the roots of $\Phi(B)=0$ must lie outside the unit circle; invertibility requires the same condition for $\Theta(B)=0$.
+
+## Seasonal ARIMA (SARIMA)
+
+Monthly energy consumption exhibits seasonality with period $m=12$. Seasonality is incorporated via the multiplicative SARIMA$(p,d,q)(P,D,Q)_m$ specification with seasonal lag polynomials
+
+\begin{align}
+\Phi_s(B^m) &= 1 - \Phi_1 B^m - \cdots - \Phi_P B^{Pm}, \\
+\Theta_s(B^m) &= 1 + \Theta_1 B^m + \cdots + \Theta_Q B^{Qm}.
+\end{align} {#eq-seasonalpoly}
+
+The full SARIMA representation becomes
+
+$$
+\Phi(B)\Phi_s(B^m)(1-B)^d(1-B^m)^D y_t
+=
+c + \Theta(B)\Theta_s(B^m)\varepsilon_t.
+$$ {#eq-sarima}
+
+@eq-sarima captures both short-run dynamics and annual cyclical patterns simultaneously. Stationarity and invertibility conditions apply to both seasonal and non-seasonal polynomials.
+
+## ARIMAX Model with Exogenous Variable
+
+To account for the structural shock associated with the COVID-19 pandemic, an exogenous intervention variable is introduced. The ARIMAX model extends Equation @eq-arima-compact:
+
+$$
+\Phi(B)(1-B)^d y_t
+=
+c + \beta x_t + \Theta(B)\varepsilon_t.
+$$ {#eq-arimax}
+
+Expanded form:
+
+$$
+y'_t =
+c + \beta x_t
++ \phi_1 y'_{t-1} + \cdots + \phi_p y'_{t-p}
++ \varepsilon_t + \theta_1 \varepsilon_{t-1}
++ \cdots + \theta_q \varepsilon_{t-q}.
+$$ {#eq-arimax-expanded}
+
+Comparing @eq-arimax-expanded and @eq-arima shows that ARIMAX nests ARIMA when $\beta=0$.
+
+The intervention dummy is defined as
+
+$$
+x_t =
+\begin{cases}
+1, & t \in \{\text{March 2020},\ldots,\text{December 2020}\}, \\
+0, & \text{otherwise}.
+\end{cases}
+$$ {#eq-dummy}
+
+The coefficient $\beta$ measures the average pandemic-induced shift conditional on autoregressive dynamics.
+
+Including seasonal operators yields the full specification
+
+$$
+\Phi(B)\Phi_s(B^m)(1-B)^d(1-B^m)^D y_t
+=
+c + \beta x_t
++ \Theta(B)\Theta_s(B^m)\varepsilon_t.
+$$ {#eq-full-arimax}
+
+This extends the SARIMA model in @eq-sarima while allowing an exogenous structural shock.
+
+## Model Specification and Selection {#sec-model-selection}
+
+### Candidate Model Identification {#sec-candidates}
+
+Model identification follows the Box--Jenkins procedure [@box2008time], guided by the unit root diagnostics and autocorrelation structure presented in presented in @fig-acfpacf and @fig-seasonaldiff. The ACF of the undifferenced series in @fig-acfpacf decays slowly and displays strong seasonal autocorrelation at lags 12 and 24, indicating non-stationarity in both the conditional mean and the seasonal component. These patterns motivate one regular difference ($d = 1$) and one seasonal difference ($D = 1$), yielding a baseline search over $\text{SARIMA}(p,1,q)(P,1,Q)_{12}$ specifications.
+
+After seasonal differencing (@fig-seasonaldiff), the ACF displays significant correlations at short lags, consistent with a low-order non-seasonal moving-average component, while the PACF shows a dominant spike at lag 1, suggesting a possible AR(1) term. After applying both first and seasonal differencing (@fig-seconddiff), the ACF and PACF exhibit weak and rapidly decaying correlations, indicating that long-run and seasonal persistence have largely been removed. Remaining significant spikes at short lags support the inclusion of low-order autoregressive and moving-average terms in the final specification.
+
+::: {#fig-differencing-diagnostics layout-ncol="2"}
+![ACF and PACF after seasonal differencing](Image/train_seasonal_diff_pacf.jpg){#fig-seasonaldiff}
+
+![ACF and PACF after first and seasonal differencing](Image/train_second_diff_pacf.jpg){#fig-seconddiff}
+:::
+
+Inspection of the autocorrelation function (ACF) and partial autocorrelation function (PACF) informs the selection of autoregressive and moving-average orders. The ACF provides evidence on the moving-average component, while the PACF indicates the autoregressive structure. This diagnostic analysis yields two baseline candidate models:
+
+$\text{ARIMA}(0,1,2)(0,1,1)_{12}$ and $\text{ARIMA}(2,1,0)(0,1,1)_{12}$.
+
+To balance parsimony and model fit, three additional hybrid specifications are considered: $\text{ARIMA}(1,1,1)(0,1,1)_{12}$, $\text{ARIMA}(0,1,1)(0,1,1)_{12}$, and $\text{ARIMA}(1,0,1)(0,1,1)_{12}$, yielding five candidate models evaluated in the selection stage.
+
+### Automatic Model Selection {#sec-auto-selection}
+
+To complement the manually identified candidates, an automatic selection procedure is implemented using the `ARIMA()` function from the `fable` package in R [@hyndman2021forecasting]. When differencing orders are left unspecified, the procedure determines $d$ and $D$ via sequential unit root tests and selects the remaining parameters by minimizing the corrected Akaike information criterion (AICc), which penalizes model complexity and reduces the risk of overfitting in finite samples [@hyndman2021forecasting]. The resulting specification is treated as an additional candidate alongside the five manually identified models, producing six candidate specifications evaluated on the AICc.
+
+### Information Criteria Comparison {#sec-ic-comparison}
+
+@tbl-ic reports AICc values for the six candidate specifications, ranked in ascending order. Among the manually specified models, $\text{ARIMA}(1,1,1)(0,1,1)_{12}$ attains the lowest AICc ($-324.36$), outperforming $\text{ARIMA}(0,1,2)(0,1,1)_{12}$ ($-324.16$) and $\text{ARIMA}(2,1,0)(0,1,1)_{12}$ ($-306.43$). The automatically selected specification achieves a substantially lower AICc of $-346.51$, exceeding the best manual alternative by more than 22 units. Such a difference provides strong evidence in favor of the automatic specification under standard AICc-based model comparison criteria.
+
+| Model                                  |               AICc |
+|----------------------------------------|-------------------:|
+| $\text{Auto ARIMA}(1,0,2)(2,1,1)_{12}$ | $\mathbf{-346.51}$ |
+| $\text{ARIMA}(1,1,1)(0,1,1)_{12}$      |          $-324.36$ |
+| $\text{ARIMA}(0,1,2)(0,1,1)_{12}$      |          $-324.16$ |
+| $\text{ARIMA}(2,1,0)(0,1,1)_{12}$      |          $-306.43$ |
+| $\text{ARIMA}(0,1,1)(0,1,1)_{12}$      |          $-303.29$ |
+| $\text{ARIMA}(1,0,1)(0,1,1)_{12}$      |          $-266.47$ |
+
+: AICc for candidate SARIMA specifications, ranked in ascending order. Bold denotes the selected model. {#tbl-ic}
+
+### Selected Specification {#sec-selected}
+
+On the basis of the AICc comparison in @tbl-ic, the automatically selected $\text{ARIMA}(1,0,2)(2,1,1)_{12}$ with drift is adopted as the preferred SARIMA specification. The inclusion of a deterministic drift term indicates that long-run growth in energy consumption is better represented as a deterministic trend rather than a stochastic difference, while the additional seasonal autoregressive terms $(\Phi_1, \Phi_2)$ capture persistent annual dependence not fully absorbed by seasonal differencing alone.
+
+![Residual diagnostics for the selected $\text{ARIMA}(1,0,2)(2,1,1)_{12}$ model with drift.](Image/auto_model_residuals.jpg){#fig-resid width="85%" fig-align="center"}
+
+Residual diagnostics for the selected model are presented in @fig-resid. The residuals fluctuate randomly around zero with no visible trend or seasonal pattern, indicating that the systematic components of the series have been successfully captured. The residual ACF shows no significant autocorrelations at either short or seasonal lags, and the residual distribution is approximately symmetric and centered at zero, supporting the assumption of Gaussian white-noise errors.
+
+To formally assess residual autocorrelation, a Ljung--Box test is applied at lag 24 (two full seasonal cycles), with degrees of freedom set to $\text{dof} = 7$ to account for the seven estimated parameters: AR(1), MA(1), MA(2), SAR(1), SAR(2), SMA(1), and the drift term. The test yields a $p$-value of $0.148$, providing no significant evidence of remaining autocorrelation at conventional significance levels. Taken together, the visual diagnostics and the Ljung--Box test confirm the adequacy of the selected model for out-of-sample forecasting.
+
+### ARIMAX Specification with COVID-19 Intervention {#sec-arimax-selected}
+
+The same automatic selection procedure is applied within the ARIMAX framework, with the COVID-19 intervention variable $x_t$ defined in Equation \@ref(eq-dummy) included as an exogenous regressor. Conditional on $x_t$, the procedure re-optimizes the differencing orders and lag structure. @tbl-arimax-ic reports AICc values for all six ARIMAX candidate specifications, ranked in ascending order. The automatically selected $\text{ARIMA}(2,0,1)(2,1,1)_{12}$ with the COVID-19 intervention achieves the lowest AICc ($-362.97$), outperforming all manually specified alternatives by a margin exceeding 19 units, constituting decisive evidence in its favor [@burnham2002model]. Compared with the baseline SARIMA model without intervention (AICc $= -346.51$), the inclusion of the COVID dummy yields a further improvement of more than 16 AICc units, indicating a statistically meaningful gain from explicitly modeling the pandemic shock.
+
+| Model                                                 |               AICc |
+|-------------------------------------------------------|-------------------:|
+| Auto ARIMAX $\text{ARIMA}(2,0,1)(2,1,1)_{12}$ + COVID | $\mathbf{-362.97}$ |
+| $\text{ARIMA}(1,1,1)(0,1,1)_{12}$ + COVID             |          $-343.04$ |
+| $\text{ARIMA}(0,1,2)(0,1,1)_{12}$ + COVID             |          $-342.59$ |
+| $\text{ARIMA}(0,1,1)(0,1,1)_{12}$ + COVID             |          $-319.38$ |
+| $\text{ARIMA}(2,1,0)(0,1,1)_{12}$ + COVID             |          $-316.52$ |
+| $\text{ARIMA}(1,0,1)(0,1,1)_{12}$ + COVID             |          $-273.70$ |
+
+: AICc for candidate ARIMAX specifications with COVID-19 intervention, ranked in ascending order. Bold denotes the selected model. {#tbl-arimax-ic}
+
+#### Estimated Coefficients {#sec-arimax-coef}
+
+@tbl-arimax-coef reports the estimated coefficients and standard errors for the selected $\text{ARIMA}(2,0,1)(2,1,1)_{12}$ ARIMAX model. All ARMA parameters are precisely estimated with standard errors well below their respective coefficients. The COVID-19 intervention coefficient is $\hat{\beta} = -0.436$ with a standard error of $0.096$, implying that monthly total primary energy consumption declined by approximately $0.44$ quadrillion BTU on average during the March--December 2020 intervention window, conditional on the model's autoregressive dynamics. Aggregated over the ten-month intervention period, this corresponds to a cumulative reduction of approximately $4.4$ quadrillion BTU, reflecting the sharp contraction in economic activity, transportation, and industrial production associated with pandemic-related restrictions. The statistical significance and magnitude of $\hat{\beta}$ confirm that the pandemic generated a large but transitory negative shock to energy demand, and that the observed disruption is more appropriately attributed to the pandemic than to a permanent structural shift in underlying consumption patterns.
+
+| Parameter |      Estimate       | Std. Error |
+|-----------|:-------------------:|:----------:|
+| AR(1)     | $\phantom{-}1.3358$ |  $0.0696$  |
+| AR(2)     |      $-0.3439$      |  $0.0670$  |
+| MA(1)     |      $-0.7964$      |  $0.0471$  |
+| SAR(1)    | $\phantom{-}0.0412$ |  $0.0491$  |
+| SAR(2)    |      $-0.1918$      |  $0.0459$  |
+| SMA(1)    |      $-0.7839$      |  $0.0348$  |
+| COVID     |      $-0.4357$      |  $0.0964$  |
+
+: Estimated coefficients for the selected $\text{ARIMA}(2,0,1)(2,1,1)_{12}$ ARIMAX model. $\hat{\sigma}^2 = 0.0308$; log-likelihood $= 189.61$; AICc $= -362.97$. {#tbl-arimax-coef}
+
+#### Residual Diagnostics {#sec-arimax-resid}
+
+![Residual diagnostics for the selected $\text{ARIMA}(2,0,1)(2,1,1)_{12}$ ARIMAX model with COVID-19 intervention.](Image/auto_xreg_model_residuals.jpg){#fig-arimax-resid width="85%" fig-align="center"}
+
+Residual diagnostics for the selected ARIMAX model are presented in @fig-arimax-resid. The residuals fluctuate randomly around zero with no visible trend, seasonal pattern, or structural instability, indicating that both the underlying seasonal dynamics and the pandemic-related shock have been successfully captured. The residual ACF shows that nearly all autocorrelations lie within the 95% confidence bounds, with no systematic persistence at short or seasonal lags. The residual distribution appears approximately symmetric and centered at zero, supporting the assumption of white-noise errors.
+
+To assess residual autocorrelation, a Ljung--Box test is applied at lag 24 with degrees of freedom set to $\text{dof} = 8$, accounting for the eight estimated parameters: AR(2), MA(1), SAR(2), SMA(1), the intercept, and the COVID dummy. The test yields a $p$-value of $0.052$, providing no significant evidence of remaining serial correlation at the 5% significance level. The combined evidence from visual diagnostics and the Ljung--Box test confirms the adequacy of the selected ARIMAX specification for inference and out-of-sample forecasting. By explicitly modeling the pandemic intervention, the specification separates the temporary COVID-19 shock from the systematic dynamics of the series. This treatment prevents the unusual observations observed in 2020 from influencing estimates of long-run and seasonal components, ensuring that post-2020 forecasts are driven by the estimated underlying time-series structure rather than pandemic-related disturbances.
+
+# Results {#sec-results}
+
+## Out-of-Sample Forecast Accuracy {#sec-forecast-accuracy}
+
+Out-of-sample forecast performance is evaluated over the test period January 2024 to September 2025 ($n = 21$) using three standard accuracy measures: root mean squared error (RMSE), mean absolute error (MAE), and mean absolute percentage error (MAPE). @tbl-forecast-accuracy reports these metrics for both the baseline SARIMA specification and the ARIMAX model incorporating the COVID-19 intervention variable $x_t$ defined in @eq-dummy.
+
+| Model                             |     RMSE |      MAE |     MAPE |
+|-----------------------------------|---------:|---------:|---------:|
+| SARIMA without COVID intervention | $0.2098$ | $0.1628$ | $1.9779$ |
+| ARIMAX with COVID intervention    | $0.2596$ | $0.2094$ | $2.5547$ |
+
+: Out-of-sample forecast accuracy for the SARIMA and ARIMAX specifications over the January 2024--September 2025 evaluation period. {#tbl-forecast-accuracy}
+
+While the ARIMAX specification achieves a substantially better in-sample fit---reflected in its lower AICc ($-362.97$ versus $-346.51$) and higher log-likelihood reported in @tbl-arimax-ic and @tbl-arimax-coef---it yields moderately higher forecast errors across all three metrics during the out-of-sample period. The no-intervention SARIMA model achieves an RMSE of $0.210$, MAE of $0.163$, and MAPE of $1.978\%$, compared with $0.260$, $0.209$, and $2.555\%$ for the ARIMAX model. This difference between in-sample fit and out-of-sample accuracy is consistent with the well-documented overfitting risk associated with intervention variables whose effects are confined to the training period [@hyndman2021forecasting]. Once the pandemic shock has passed, the COVID dummy introduces a conservative downward adjustment that slightly suppresses post-2020 point forecasts, inflating forecast errors during normal economic conditions. Consequently, the baseline SARIMA specification is preferred for short- to medium-term point forecasting, while the ARIMAX model retains value for structural interpretation of the pandemic shock documented in @sec-arimax-selected.
+
+## Forecast Evaluation Against Realized Values {#sec-oos-eval}
+
+@tbl-oos-eval presents a targeted comparison of ARIMAX point forecasts against realized consumption at three representative horizons within the test period. Of the three observations, two fall within the 95% prediction interval, implying an empirical coverage rate of $66.7\%$. Although this falls short of the nominal 95% level, the sample of three evaluation points is too small to draw strong conclusions about interval calibration. The January 2024 miss is notable: the realized value of $9.10$ quadrillion BTU lies above the upper bound of the forecast interval $[8.28,\, 8.97]$, indicating systematic underprediction at the start of the evaluation window.
+
+| Month         | Forecast | 95% Prediction Interval | Actual | Result |
+|---------------|:--------:|:-----------------------:|-------:|:------:|
+| January 2024  |  $8.63$  |     $[8.28,\ 8.97]$     | $9.10$ |  Miss  |
+| June 2024     |  $7.50$  |     $[7.06,\ 7.95]$     | $7.69$ |  Hit   |
+| December 2024 |  $8.49$  |     $[7.99,\ 9.00]$     | $8.73$ |  Hit   |
+
+: Point forecasts, 95% prediction intervals, and realized values at selected horizons for the ARIMAX model. {#tbl-oos-eval}
+
+## Forecast Performance and Structural Interpretation {#sec-forecast-plots}
+
+::: {#fig-forecast-comparison layout-ncol="2"}
+![ARIMAX model with COVID-19.](Image/forecast_vs_test.jpg){#fig-oos-forecast}
+
+![ARIMAX model over the training period and validation period.](Image/full_fit_forecast_test_95PI.jpg){#fig-full-fit-forecast}
+:::
+
+@fig-oos-forecast presents the out-of-sample forecast performance of the ARIMAX model over the January 2024 to September 2025 evaluation period. The forecasts preserve the strong seasonal structure documented in @sec-data-patterns, with predicted peaks in January and December and a trough in May and June, consistent with historical weather-driven demand patterns. Most realized values lie within the 95% prediction intervals, suggesting that forecast uncertainty is broadly well calibrated. However, point forecasts exhibit a systematic tendency to underpredict realized consumption, particularly at the start of the evaluation window. This pattern is consistent with the accuracy metrics in @tbl-forecast-accuracy and reflects the conservative downward adjustment induced by the COVID dummy during an expansionary post-pandemic period.
+
+@fig-full-fit-forecast contextualizes the out-of-sample forecasts within the full sample. The fitted values closely track the observed training series from January 1973 to December 2023, accurately reproducing both the long-run trend dynamics described in @sec-data-features and the stable seasonal fluctuations confirmed in @sec-data-patterns. The forecast for the 2024--2025 period preserves the historical seasonal pattern with stable and widening uncertainty bands, as expected for multi-step forecasts. The systematic underprediction visible in @fig-oos-forecast is particularly pronounced beginning in early 2024, suggesting that realized consumption has exceeded model-based expectations. This finding is consistent with the emergence of AI-driven infrastructure and large-scale data center expansion as a new structural demand driver not reflected in the historical training data, as discussed in @sec-intro. The results underscore the importance of incorporating emerging technological forces as exogenous variables in future forecasting frameworks.
+
+## Conclusions
+
+The baseline SARIMA specification successfully captures the long-run trend, seasonality, and cyclical dynamics of U.S. total primary energy consumption, offering an interpretable and parsimonious framework for policy-oriented forecasting under stable structural conditions.
+
+Explicitly modeling the COVID-19 shock through an ARIMAX specification improves in-sample fit substantially, confirming the pandemic as a large but transitory demand disruption of approximately −0.44 quadrillion BTU per month. However, this gain does not carry over to out-of-sample performance. Once the shock has passed, the COVID dummy introduces a persistent downward bias, yielding higher forecast errors across all accuracy metrics relative to the no-intervention baseline — illustrating the overfitting risk of training-period intervention variables.
+
+The most important finding is the systematic underprediction throughout the 2024–2025 evaluation window, with January 2024 realized consumption falling entirely outside the ARIMAX 95% prediction interval. This directly corroborates the concern raised in the introduction: AI-driven infrastructure and large-scale data center expansion have introduced a structural demand shift that historical patterns alone cannot track. Future frameworks should incorporate these technology-driven demand pressures as explicit exogenous regressors to improve reliability over the medium-term horizons relevant to grid investment and climate policy.
+
+# Generative AI Disclosure {.unnumbered}
+
+The author used generative AI tools to check grammar and refine language after the analysis and writing were completed. All analytical decisions, model identification, interpretation of results, and observations are entirely the author's own work, consistent with course guidelines.
+
+### References {.unnumbered}
+
+::: {#refs}
+:::
